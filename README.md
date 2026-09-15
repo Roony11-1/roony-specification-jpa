@@ -1,25 +1,43 @@
 # roony-specification-jpa
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Java](https://img.shields.io/badge/Java-21%2B-blue)
+Adaptador JPA para [`roony-specification-core`](https://github.com/Roony11-1/roony-specification-core), encargado de transformar `FilterConditions` en predicados mediante Jakarta Criteria API.
 
-Adaptador JPA de **`roony-specification-core`**. Expone `JpaPredicateBuilder<T>`, que convierte `FilterConditions` en un `Predicate` de Criteria API (`jakarta.persistence`), sin dependencias de Spring.
+Este módulo proporciona la implementación de persistencia de las condiciones de filtrado sin depender de Spring Data ni de ningún framework web.
 
-## Arquitectura
+## ¿Qué problema resuelve?
+
+`roony-specification-core` define la estructura y semántica de los filtros, pero no conoce cómo estos filtros serán ejecutados contra una fuente de datos.
+
+`roony-specification-jpa` actúa como adaptador entre ese modelo y Jakarta Persistence:
 
 ```text
-HTTP/query params
-       ↓
-roony-specification-query-params → QueryParamsFilterParser (Map<String,String> → FilterConditions) [módulo separado]
-       ↓
-roony-specification-core         → FilterCondition, FilterConditions, FilterOperator, FilterParser, FilterException, ValueConverter
-       ↓
-roony-specification-jpa          → JpaPredicateBuilder (FilterConditions → Predicate) ← ESTE MÓDULO
-       ↓
-roony-specification-spring       → FilterSpecificationBuilder (FilterConditions → Specification<T>)
+FilterConditions
+       │
+       ▼
+roony-specification-jpa
+       │
+       ▼
+Jakarta Criteria API
+       │
+       ▼
+Criteria Predicate
 ```
 
+De esta forma, la definición de los filtros permanece desacoplada de JPA.
+
+## Características
+
+* Conversión de `FilterConditions` a `Predicate`.
+* Construcción mediante Jakarta Criteria API.
+* Soporte para propiedades anidadas.
+* Conversión de valores según el tipo de la propiedad.
+* Soporte para los operadores definidos por `roony-specification-core`.
+* Sin dependencia de Spring.
+* API orientada a composición y reutilización.
+
 ## Instalación
+
+### Maven
 
 ```xml
 <dependency>
@@ -29,66 +47,175 @@ roony-specification-spring       → FilterSpecificationBuilder (FilterCondition
 </dependency>
 ```
 
-> `jakarta.persistence-api` llega de forma transitiva. `roony-specification-spring` se apoya en este módulo, pero este módulo es usable con JPA puro sin Spring.
+El módulo requiere una implementación de Jakarta Persistence proporcionada por la aplicación que lo utilice.
 
 ## Uso
 
-```java
-FilterConditions conditions = new FilterConditions()
-        .add(new FilterCondition("precio", FilterOperator.GTE, "100"))
-        .add(new FilterCondition("estado", FilterOperator.EQ, "ACTIVO"));
-
-Predicate predicate = new JpaPredicateBuilder(conditions)
-        .toPredicate(root, query, cb);
-
-// con JPA puro: query.where(predicate)
-// con Spring Data JPA: repository.findAll(specification) vía roony-specification-spring
-```
-
-El `CriteriaBuilder` (`cb`) y el `Root` (`root`) los provee la Criteria API (tu proveedor JPA o el call-site).
-
-## API
+Supongamos una entidad:
 
 ```java
-new JpaPredicateBuilder()                                   // sin condiciones
-new JpaPredicateBuilder(FilterConditions)
-new JpaPredicateBuilder(List<FilterCondition>)
+@Entity
+public class Product
+{
+    @Id
+    private Long id;
 
-.withCondition(FilterCondition)                             // agrega una condición
-.withConditions(List<FilterCondition>)                      // agrega varias condiciones
+    private String name;
 
-.toPredicate(Root<?> root, CriteriaQuery<?> query, CriteriaBuilder cb)  // → Predicate
+    private BigDecimal price;
+}
 ```
 
-Con `FilterConditions` vacías devuelve `cb.conjunction()`. Los métodos `with*` son acumulativos.
+A partir de las condiciones definidas mediante `roony-specification-core`:
 
-## Operadores soportados
+```java
+FilterConditions conditions = ...;
+```
 
-| Operador | Predicado |
-|---|---|
-| `EQ` | `campo = valor` |
-| `NE` | `campo <> valor` |
-| `GT` / `GTE` / `LT` / `LTE` | comparaciones |
-| `IN` | `campo IN (…)` |
-| `BETWEEN` | `campo BETWEEN a AND b` |
-| `LIKE` | `campo LIKE '%valor%'` |
-| `ILIKE` | `campo UPPER LIKE '%VALOR%'` (case-insensitive) |
-| `IS_NULL` / `IS_NOT_NULL` | `campo IS [NOT] NULL` |
+el adaptador JPA permite convertirlas en un `Predicate` utilizando el contexto de Criteria API:
 
-## Conversión de tipos y campos anidados
+```java
+CriteriaBuilder criteriaBuilder = entityManager.getCriteriaBuilder();
 
-- Los valores string se convierten al tipo Java de la columna vía `ValueConverter` (`path.getJavaType()`): primitivos/wrappers, enums, `LocalDate`/`LocalDateTime`/`Instant`/`OffsetDateTime`, `UUID`, `String`.
-- Soporta rutas con puntos para relaciones: `sucursal.nombre → root.get("sucursal").get("nombre")`.
+CriteriaQuery<Product> query =
+        criteriaBuilder.createQuery(Product.class);
 
-## Errores
+Root<Product> root = query.from(Product.class);
 
-`FilterException` (un `RuntimeException`) se propaga tal cual ante operadores no soportados o valores mal tipados.
+Predicate predicate =
+        specificationBuilder.build(
+                conditions,
+                root,
+                criteriaBuilder
+        );
+
+query.where(predicate);
+```
+
+El resultado puede utilizarse directamente dentro de una consulta Criteria.
+
+## Construcción programática
+
+El módulo también puede utilizarse sin ningún componente de Spring:
+
+```text
+Application
+    │
+    ├── roony-specification-core
+    │       └── FilterConditions
+    │
+    └── roony-specification-jpa
+            └── Criteria Predicate
+                    │
+                    ▼
+              EntityManager
+```
+
+Esto permite utilizar el sistema de especificaciones directamente con Jakarta Persistence.
+
+## Propiedades anidadas
+
+Las condiciones pueden representar propiedades pertenecientes a relaciones o estructuras anidadas.
+
+Por ejemplo:
+
+```text
+customer.address.city
+```
+
+puede resolverse mediante los paths correspondientes de Criteria API.
+
+Esto permite mantener la definición del filtro independiente de la forma en que posteriormente se construye la consulta.
+
+## Operadores
+
+Los operadores disponibles son definidos por `roony-specification-core`.
+
+Entre ellos se encuentran:
+
+| Operador      | Descripción                 |
+| ------------- | --------------------------- |
+| `EQ`          | Igualdad                    |
+| `NE`          | Diferente                   |
+| `GT`          | Mayor que                   |
+| `GTE`         | Mayor o igual               |
+| `LT`          | Menor que                   |
+| `LTE`         | Menor o igual               |
+| `IN`          | Pertenencia a una colección |
+| `LIKE`        | Coincidencia de texto       |
+| `IS_NULL`     | Valor nulo                  |
+| `IS_NOT_NULL` | Valor no nulo               |
+
+La implementación JPA traduce estos operadores a las operaciones correspondientes de Criteria API.
+
+## Conversión de tipos
+
+Los valores utilizados en las condiciones pueden requerir conversión antes de ser utilizados en una expresión Criteria.
+
+El módulo se encarga de realizar las conversiones necesarias de acuerdo con el tipo de la propiedad consultada.
+
+Por ejemplo:
+
+```text
+"25"  →  Integer
+"19.99" → BigDecimal
+"2026-01-01" → LocalDate
+```
+
+Esto permite recibir condiciones representadas como valores externos sin trasladar esta responsabilidad a cada consumidor del adaptador.
+
+## Arquitectura
+
+La separación entre `core` y `jpa` permite mantener las responsabilidades aisladas:
+
+```text
+roony-specification-core
+        │
+        │ FilterConditions
+        ▼
+roony-specification-jpa
+        │
+        │ Criteria API
+        ▼
+Jakarta Persistence
+```
+
+`roony-specification-core` define **qué se quiere filtrar**, mientras que `roony-specification-jpa` define **cómo representar ese filtro utilizando JPA**.
+
+El módulo no contiene lógica específica de Spring, HTTP ni query parameters.
 
 ## Dependencias
 
-- `roony-specification-core` (filtros, sintaxis y `ValueConverter`)
-- `jakarta.persistence-api` (compile)
+La arquitectura de la librería mantiene las responsabilidades separadas:
 
----
+```text
+roony-specification-core
+        ▲
+        │
+roony-specification-jpa
+        ▲
+        │
+roony-specification-spring
+```
 
-MIT License · [Roony11-1](https://github.com/roony11-1)
+Esto permite utilizar `roony-specification-jpa` directamente con Jakarta Persistence o incorporarlo posteriormente mediante una integración como `roony-specification-spring`.
+
+## Proyecto relacionado
+
+* [`roony-specification-core`](https://github.com/Roony11-1/roony-specification-core) — Modelo y semántica de las condiciones de filtrado.
+* [`roony-specification-query-params`](https://github.com/Roony11-1/roony-specification-query-params) — Conversión de parámetros HTTP a condiciones de filtrado.
+* [`roony-specification-spring`](https://github.com/Roony11-1/roony-specification-spring) — Integración con Spring Data JPA mediante `Specification`.
+
+## Versionado
+
+El proyecto sigue versionado semántico mediante versiones publicadas en Maven Central.
+
+La versión actual es:
+
+```text
+1.0.0
+```
+
+## Licencia
+
+Este proyecto está disponible bajo la licencia MIT.
