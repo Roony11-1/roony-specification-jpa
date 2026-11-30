@@ -1,0 +1,280 @@
+package io.github.roony11_1.specification.jpa;
+
+import java.util.List;
+
+import io.github.roony11_1.specification.core.converter.DefaultValueConverter;
+import io.github.roony11_1.specification.core.filter.FilterCondition;
+import io.github.roony11_1.specification.core.filter.FilterConditions;
+import io.github.roony11_1.specification.core.filter.FilterExpression;
+import io.github.roony11_1.specification.core.filter.FilterOperator;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@SuppressWarnings({"rawtypes", "unchecked"})
+class JpaPredicateBuilderTest
+{
+    private CriteriaBuilder cb;
+    private CriteriaQuery<?> query;
+    private Root<?> root;
+    private Path<Object> path;
+    private Predicate conjunction;
+    private Predicate equalResult;
+    private Predicate notEqualResult;
+    private Predicate andResult;
+    private PathResolver resolver;
+
+    @BeforeEach
+    void setUp()
+    {
+        cb = mock(CriteriaBuilder.class);
+        query = mock(CriteriaQuery.class);
+        root = mock(Root.class);
+        path = mock(Path.class);
+        conjunction = mock(Predicate.class);
+        equalResult = mock(Predicate.class);
+        notEqualResult = mock(Predicate.class);
+        andResult = mock(Predicate.class);
+
+        when(path.getJavaType()).thenReturn((Class) String.class);
+        when(path.as(any(Class.class))).thenReturn((Path) path);
+        when(cb.conjunction()).thenReturn(conjunction);
+        when(cb.equal(any(Expression.class), any(Object.class))).thenReturn(equalResult);
+        when(cb.notEqual(any(Expression.class), any(Object.class))).thenReturn(notEqualResult);
+        when(cb.and(any(Predicate[].class))).thenReturn(andResult);
+
+        resolver = (r, field) -> (Path) path;
+    }
+
+    private JpaPredicateBuilder builder()
+    {
+        return new JpaPredicateBuilder(new DefaultValueConverter(), resolver);
+    }
+
+    private List<Predicate[]> captureAndArrays()
+    {
+        ArgumentCaptor<Predicate[]> captor = ArgumentCaptor.forClass(Predicate[].class);
+        verify(cb, atLeastOnce()).and(captor.capture());
+        return captor.getAllValues();
+    }
+
+    // ---- constructores ----
+
+    @Test
+    void emptyConditionsProduceConjunction()
+    {
+        Predicate p = builder().toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(conjunction);
+        verify(cb).conjunction();
+    }
+
+    @Test
+    void nullFilterConditionsAreTreatedAsEmpty()
+    {
+        Predicate p = new JpaPredicateBuilder((FilterConditions) null).toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(conjunction);
+    }
+
+    @Test
+    void nullConditionsListIsTreatedAsEmpty()
+    {
+        Predicate p = new JpaPredicateBuilder((List<FilterCondition>) null).toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(conjunction);
+    }
+
+    @Test
+    void nullIndividualConditionIsRejected()
+    {
+        assertThatNullPointerException().isThrownBy(() -> builder().withCondition(null));
+    }
+
+    @Test
+    void nullConverterFallsBackToDefault()
+    {
+        Predicate p = new JpaPredicateBuilder(null, resolver)
+                .withCondition(new FilterCondition("name", FilterOperator.EQ, "x"))
+                .toPredicate(root, query, cb);
+
+        verify(cb).equal(path, "x");
+        assertThat(p).isSameAs(andResult);
+    }
+
+    @Test
+    void nullPathResolverFallsBackToDefault()
+    {
+        assertThat(new JpaPredicateBuilder(new DefaultValueConverter(), null)).isNotNull();
+    }
+
+    @Test
+    void noArgConstructorProducesConjunction()
+    {
+        Predicate p = new JpaPredicateBuilder().toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(conjunction);
+    }
+
+    // ---- FilterConditions AND ----
+
+    @Test
+    void singleConditionBuildsEqualityWrappedInAnd()
+    {
+        Predicate p = builder()
+                .withCondition(new FilterCondition("name", FilterOperator.EQ, "x"))
+                .toPredicate(root, query, cb);
+
+        verify(cb).equal(path, "x");
+        assertThat(p).isSameAs(andResult);
+        assertThat(captureAndArrays()).anySatisfy(arr -> assertThat(arr).hasSize(1));
+    }
+
+    @Test
+    void constructorWithConditionsKeepsThem()
+    {
+        FilterConditions conditions = new FilterConditions();
+        conditions.add(new FilterCondition("name", FilterOperator.EQ, "x"));
+
+        when(root.get("name")).thenReturn((Path) path); // DotPathResolver por defecto sobre root
+
+        new JpaPredicateBuilder(conditions).toPredicate(root, query, cb);
+
+        verify(cb).equal(path, "x");
+    }
+
+    @Test
+    void constructorWithListKeepsThem()
+    {
+        JpaPredicateBuilder b = new JpaPredicateBuilder(
+                List.of(new FilterCondition("name", FilterOperator.EQ, "x")));
+
+        assertThat(b).isNotNull();
+    }
+
+    @Test
+    void multipleConditionsAreCombinedWithAnd()
+    {
+        builder()
+                .withCondition(new FilterCondition("name", FilterOperator.EQ, "x"))
+                .withCondition(new FilterCondition("name", FilterOperator.NE, "y"))
+                .toPredicate(root, query, cb);
+
+        assertThat(captureAndArrays()).anySatisfy(arr -> assertThat(arr).hasSize(2));
+    }
+
+    @Test
+    void withConditionsAppendsAllAndIsFluent()
+    {
+        JpaPredicateBuilder b = builder();
+        FilterCondition c1 = new FilterCondition("name", FilterOperator.EQ, "x");
+        FilterCondition c2 = new FilterCondition("name", FilterOperator.NE, "y");
+
+        assertThat(b.withConditions(List.of(c1, c2))).isSameAs(b);
+        assertThat(b.withCondition(c1)).isSameAs(b);
+
+        b.toPredicate(root, query, cb);
+
+        assertThat(captureAndArrays()).anySatisfy(arr -> assertThat(arr).hasSize(3));
+    }
+
+    @Test
+    void withConditionsNullIsNoOp()
+    {
+        Predicate p = builder().withConditions(null).toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(conjunction);
+    }
+
+    // ---- FilterExpression ----
+
+    @Test
+    void withExpressionIsFluent()
+    {
+        JpaPredicateBuilder b = builder();
+        FilterExpression expr = FilterExpression.condition(new FilterCondition("name", FilterOperator.EQ, "x"));
+
+        assertThat(b.withExpression(expr)).isSameAs(b);
+    }
+
+    @Test
+    void expressionAloneWhenNoConditions()
+    {
+        FilterExpression expr = FilterExpression.condition(new FilterCondition("name", FilterOperator.EQ, "x"));
+
+        builder().withExpression(expr).toPredicate(root, query, cb);
+
+        verify(cb).equal(path, "x");
+        verify(cb, never()).and(any(Predicate[].class));
+    }
+
+    @Test
+    void conditionsAndExpressionAreCombinedWithAnd()
+    {
+        FilterExpression expr = FilterExpression.condition(new FilterCondition("name", FilterOperator.NE, "y"));
+
+        builder()
+                .withCondition(new FilterCondition("name", FilterOperator.EQ, "x"))
+                .withExpression(expr)
+                .toPredicate(root, query, cb);
+
+        // condiciones -> And(...); combinado -> And(conditions, expression) = arbol con 2 hijas
+        assertThat(captureAndArrays()).anySatisfy(arr -> assertThat(arr).hasSize(2));
+    }
+
+    @Test
+    void withExpressionNullClearsExpression()
+    {
+        Predicate p = builder()
+                .withExpression(FilterExpression.and()) // And vacio
+                .withExpression(null)
+                .toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(conjunction);
+        verify(cb).conjunction();
+    }
+
+    @Test
+    void additiveOverloadUsesOnlyGivenExpressionIgnoringAccumulated()
+    {
+        FilterExpression expr = FilterExpression.condition(new FilterCondition("name", FilterOperator.NE, "y"));
+
+        Predicate p = builder()
+                .withCondition(new FilterCondition("name", FilterOperator.EQ, "x"))
+                .withExpression(FilterExpression.or())
+                .toPredicate(root, query, cb, expr);
+
+        // solo se construye la hoja de 'expr'; no se combina con lo acumulado
+        assertThat(p).isSameAs(notEqualResult);
+        verify(cb).notEqual(any(Expression.class), any(Object.class));
+        verify(cb, never()).and(any(Predicate[].class));
+        verify(cb, never()).equal(any(Expression.class), any(Object.class));
+    }
+
+    @Test
+    void additiveOverloadNullExpressionProducesConjunction()
+    {
+        Predicate p = builder()
+                .withCondition(new FilterCondition("name", FilterOperator.EQ, "x"))
+                .toPredicate(root, query, cb, null);
+
+        assertThat(p).isSameAs(conjunction);
+        verify(cb).conjunction();
+        verify(cb, never()).and(any(Predicate[].class));
+    }
+}
