@@ -4,6 +4,7 @@ import java.util.List;
 
 import io.github.roony11_1.specification.core.converter.DefaultValueConverter;
 import io.github.roony11_1.specification.core.converter.IValueConverter;
+import io.github.roony11_1.specification.core.filter.AbstractFilterBuilder;
 import io.github.roony11_1.specification.core.filter.FilterCondition;
 import io.github.roony11_1.specification.core.filter.FilterConditions;
 import io.github.roony11_1.specification.core.filter.FilterExpression;
@@ -14,19 +15,16 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
-public final class JpaPredicateBuilder
+public final class JpaPredicateBuilder extends AbstractFilterBuilder<JpaPredicateBuilder>
 {
-    private final FilterConditions conditions;
     private final IValueConverter converter;
     private final PathResolver pathResolver;
-    private       FilterExpression expression;
 
     private JpaPredicateBuilder(FilterConditions conditions, IValueConverter converter, PathResolver pathResolver)
     {
-        this.conditions   = conditions   != null ? conditions   : new FilterConditions();
+        super(conditions);
         this.converter    = converter    != null ? converter    : new DefaultValueConverter();
         this.pathResolver = pathResolver != null ? pathResolver : PathResolver.defaultResolver();
-        this.expression   = null;
     }
 
     public JpaPredicateBuilder() { this(null, null, null); }
@@ -35,21 +33,26 @@ public final class JpaPredicateBuilder
     public JpaPredicateBuilder(IValueConverter converter) { this(null, converter, null); }
     public JpaPredicateBuilder(IValueConverter converter, PathResolver pathResolver) { this(null, converter, pathResolver); }
 
-    public JpaPredicateBuilder withCondition(FilterCondition condition)
+    @Override
+    protected JpaPredicateBuilder self()
     {
-        this.conditions.add(condition);
         return this;
     }
 
+    @Override
     public JpaPredicateBuilder withConditions(List<FilterCondition> conditions)
     {
-        this.conditions.addAll(conditions);
+        if (conditions != null)
+            conditions().addAll(conditions);
+        
         return this;
     }
 
-    public JpaPredicateBuilder withExpression(FilterExpression expression)
+    public JpaPredicateBuilder withConditions(FilterConditions conditions)
     {
-        this.expression = expression;
+        if (conditions != null)
+            conditions().addAll(conditions.getConditions());
+
         return this;
     }
 
@@ -62,17 +65,5 @@ public final class JpaPredicateBuilder
     {
         return new PredicateWalk(root, cb, pathResolver, new SwitchOperatorDispatcher(), converter)
                 .walk(expression);
-    }
-
-    private FilterExpression resolveEffectiveExpression()
-    {
-        if (this.expression == null)
-            return conditions.toExpression();
-
-        if (conditions.isEmpty())
-            return this.expression;
-
-        return FilterExpression
-            .and(conditions.toExpression(), this.expression);
     }
 }

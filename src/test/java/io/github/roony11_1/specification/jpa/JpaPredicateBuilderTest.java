@@ -1,6 +1,8 @@
 package io.github.roony11_1.specification.jpa;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.roony11_1.specification.core.converter.DefaultValueConverter;
 import io.github.roony11_1.specification.core.filter.FilterCondition;
@@ -196,9 +198,102 @@ class JpaPredicateBuilderTest
     @Test
     void withConditionsNullIsNoOp()
     {
-        Predicate p = builder().withConditions(null).toPredicate(root, query, cb);
+        Predicate p = builder().withConditions((List<FilterCondition>) null).toPredicate(root, query, cb);
 
         assertThat(p).isSameAs(conjunction);
+    }
+
+    @Test
+    void withFilterConditionsAppendsAllAndIsFluent()
+    {
+        JpaPredicateBuilder b = builder();
+        FilterConditions extra = FilterConditions.of(
+                new FilterCondition("name", FilterOperator.EQ, "x"),
+                new FilterCondition("name", FilterOperator.NE, "y")
+        );
+
+        assertThat(b.withConditions(extra)).isSameAs(b);
+
+        b.toPredicate(root, query, cb);
+
+        verify(cb).equal(path, "x");
+        verify(cb).notEqual(path, "y");
+        assertThat(captureAndArrays()).anySatisfy(arr -> assertThat(arr).hasSize(2));
+    }
+
+    // ---- ergonomia (AbstractFilterBuilder) ----
+
+    @Test
+    void withWhenPredicateSkipsNullAndFailingPredicateAndAppliesWhenValid()
+    {
+        AtomicInteger mapperCalls = new AtomicInteger();
+
+        JpaPredicateBuilder b = builder()
+                .withWhen((String) null, v -> !v.isBlank(), v -> {
+                    mapperCalls.incrementAndGet();
+                    return new FilterCondition("name", FilterOperator.EQ, v);
+                })
+                .withWhen("   ", v -> !v.isBlank(), v -> {
+                    mapperCalls.incrementAndGet();
+                    return new FilterCondition("name", FilterOperator.EQ, v);
+                })
+                .withWhen("laptop", v -> !v.isBlank(), v -> {
+                    mapperCalls.incrementAndGet();
+                    return new FilterCondition("name", FilterOperator.EQ, v);
+                });
+
+        Predicate p = b.toPredicate(root, query, cb);
+
+        assertThat(mapperCalls.get()).isEqualTo(1);
+        assertThat(p).isSameAs(andResult);
+        verify(cb).equal(path, "laptop");
+        verify(cb, never()).notEqual(any(Expression.class), any(Object.class));
+    }
+
+    @Test
+    void withWhenBooleanEvaluatesSupplierLazily()
+    {
+        AtomicBoolean supplierCalled = new AtomicBoolean(false);
+
+        Predicate skipped = builder()
+                .withWhen(false, () -> {
+                    supplierCalled.set(true);
+                    return new FilterCondition("name", FilterOperator.EQ, "x");
+                })
+                .toPredicate(root, query, cb);
+
+        assertThat(supplierCalled).isFalse();
+        assertThat(skipped).isSameAs(conjunction);
+
+        Predicate applied = builder()
+                .withWhen(true, () -> {
+                    supplierCalled.set(true);
+                    return new FilterCondition("name", FilterOperator.EQ, "x");
+                })
+                .toPredicate(root, query, cb);
+
+        assertThat(supplierCalled).isTrue();
+        assertThat(applied).isSameAs(andResult);
+        verify(cb).equal(path, "x");
+    }
+
+    @Test
+    void withGroupEmptyIsNoOpAndNonEmptyAddsConditions()
+    {
+        Predicate empty = builder()
+                .withGroup(group -> { /* sin condiciones */ })
+                .toPredicate(root, query, cb);
+
+        assertThat(empty).isSameAs(conjunction);
+
+        Predicate nonEmpty = builder()
+                .withGroup(group -> group
+                        .add(new FilterCondition("name", FilterOperator.EQ, "x"))
+                        .add(new FilterCondition("name", FilterOperator.NE, "y")))
+                .toPredicate(root, query, cb);
+
+        assertThat(nonEmpty).isSameAs(andResult);
+        assertThat(captureAndArrays()).anySatisfy(arr -> assertThat(arr).hasSize(2));
     }
 
     // ---- FilterExpression ----
