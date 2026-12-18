@@ -374,7 +374,7 @@ Predicate p = new JpaPredicateBuilder().toPredicate(root, query, cb, expr);
 
 - `FilterOperator` sigue siendo el operador **por campo**; los operadores lógicos no son `FilterOperator`.
 - **Mapeo recursivo**; no se evalúa en Java; `Not(And)`, `Not(Or)`, doble negación, `Not` sobre `And`/`Or` vacíos se construyen tal cual.
-- **Semántica SQL 3VL** del motor (no la 2VL de `InMemoryFilter`); ver [Semántica SQL 3VL](#semántica-sql-3vl-importante).
+- **Semántica SQL 3VL** del motor (alineada con `InMemoryFilter` de core); ver [Semántica SQL 3VL](#semántica-sql-3vl-importante).
 - **`toPredicate(root, query, cb, expr)`** (forma aditiva de 4 argumentos) evalúa solo `expr`, ignorando lo acumulado; `null` → `cb.conjunction()`.
 - La combinación lógica **no abre campos ni operadores**; la allowlist (core) se aplica por hoja; ver [Campos filtrables (allowlist)](#campos-filtrables-allowlist).
 
@@ -404,7 +404,7 @@ FilterExpression.or(
 
 ## Semántica SQL 3VL (importante)
 
-**Este módulo usa la semántica del motor SQL**, no la lógica booleana 2VL de `InMemoryFilter`.
+**Este módulo usa la semántica del motor SQL** (3VL), alineada con `InMemoryFilter` de core.
 
 SQL tiene **tres valores**: `TRUE`, `FALSE`, `UNKNOWN`. `NULL` **no** es `FALSE`. `NULL = NULL` no es `TRUE`; es `UNKNOWN`. Una condición sobre un campo `NULL` suele producir `UNKNOWN`, no `FALSE`. El `WHERE` conserva **solo `TRUE`**; `FALSE` y `UNKNOWN` se descartan.
 
@@ -457,13 +457,13 @@ FilterExpression.or(
 
 ### Equivalencia con `InMemoryFilter`
 
-**No garantizada.** `InMemoryFilter` de core usa **2VL** (Java `boolean`): una condición sobre campo `null` es **falsa** salvo `IS_NULL`; `NOT(condición)` niega ese booleano; `AND[]=true`, `OR[]=false`. JPA usa **3VL del motor SQL**. Los resultados pueden diferir con `NULL`. Si necesitas resultados idénticos entre memoria y base de datos, escribe proposiciones explícitas con `IS_NULL`, `IS_NOT_NULL`, `NE`, `OR`, `NOT`. La `FilterExpression` core documenta 2VL in-memory; **roony-specification-jpa no promete equivalencia exacta**.
+**Alineada.** `InMemoryFilter` de core evalúa con la misma **3VL del motor SQL**: una condición sobre campo `null` es `UNKNOWN` salvo `IS_NULL`; `NOT UNKNOWN = UNKNOWN`; `AND[]=TRUE`, `OR[]=FALSE`, y solo se conserva `TRUE`. La misma `FilterExpression` selecciona las mismas filas en memoria que en base de datos (salvo diferencias propias de cada BD, p. ej. `LIKE`/`ILIKE`).
 
 ---
 
 ## Conversión de tipos
 
-Los valores de `FilterCondition` viajan como `Object` (típicamente `String`, p. ej. desde query-params) y se convierten al **tipo de la propiedad** (`path.getJavaType()`) antes de construir la expresión Criteria, mediante `IValueConverter`. `raw.toString()` se pasa al converter. `null` o valor en blanco no es válido por aridad en `FilterCondition` (`MISSING_VALUE`); `DefaultValueConverter.convert` devuelve `null` para `null`/en blanco. `LIKE`/`ILIKE` usan el texto tal cual.
+Los valores de `FilterCondition` viajan como `Object` (típicamente `String`, p. ej. desde query-params, o ya tipados desde código Java) y se convierten al **tipo de la propiedad** (`path.getJavaType()`) antes de construir la expresión Criteria, mediante `IValueConverter.convertValue` (escalar) y `convertList(Class, Object)` (`IN`: acepta texto `"1,2,3"`, una `Collection` o un array tipados). `null` o valor en blanco no es válido por aridad en `FilterCondition` (`MISSING_VALUE`); `DefaultValueConverter.convert` devuelve `null` para `null`/en blanco. `LIKE`/`ILIKE` usan el texto tal cual.
 
 ```text
 "25"          →  Integer
@@ -848,7 +848,7 @@ Toda la API pública de `JpaPredicateBuilder` **se conserva**; no se elimina nin
 - `IValueConverter` inyectable.
 - Soporte `FilterExpression` (`Condition`/`And`/`Or`/`Not`; `cb.and`/`cb.or`/`cb.not`; `And[]`→`conjunction`; `Or[]`→`disjunction`).
 - `FilterConditions.toExpression()` disponible; `FilterConditions` AND no sustituido.
-- Semántica **SQL 3VL** (antes 2VL de core; no equivalencia garantizada con `InMemoryFilter`).
+- Semántica **SQL 3VL** (alineada con `InMemoryFilter` de core).
 - `ILIKE`, `BETWEEN`, `IN`, `IS_NULL`, `IS_NOT_NULL` incluidos (la 1.0.0 omitía `ILIKE`/`BETWEEN` en la tabla).
 - `FilterException` clasificada `FilterErrorCode`; `INVALID_ARITY`, `INVALID_COLLECTION`, `UNSUPPORTED_TYPE`, `INVALID_OPERATOR`…
 
@@ -885,7 +885,7 @@ Predicate p = new JpaPredicateBuilder(conditions).toPredicate(root, query, cb);
 
 - **No** gestiona transacciones ni sesiones de Hibernate.
 - **No** aplica la allowlist (`@Filterable` / `FilterableFields`) automáticamente; se aplica en core al construir (ver [Campos filtrables (allowlist)](#campos-filtrables-allowlist)). Un filtro con campo inexistente produce `INVALID_FIELD`, pero un filtro con campo existente siempre se evalúa. **No es control de acceso BD**; construir Criteria, nunca concatenar SQL.
-- **No** implementa 2VL. Usa **3VL del motor SQL**; no equivalencia garantizada con `InMemoryFilter`.
+- Usa **3VL del motor SQL**, alineada con `InMemoryFilter` de core (misma expresión ⇒ mismas filas).
 - **No** implementa XOR primitivo; se compone con AND + OR + NOT.
 - **No** reescribe `NOT(a=x)`→`a<>x`, ni `UNKNOWN`→`FALSE`.
 - **No** contiene lógica específica de Spring, HTTP ni query parameters.

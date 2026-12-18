@@ -1,5 +1,7 @@
 package io.github.roony11_1.specification.jpa.internal;
 
+import java.util.Locale;
+
 import io.github.roony11_1.specification.core.converter.IValueConverter;
 import io.github.roony11_1.specification.core.exceptions.FilterErrorCode;
 import io.github.roony11_1.specification.core.exceptions.FilterException;
@@ -53,8 +55,9 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
     private Predicate buildIn(Path<?> path, FilterCondition condition, IValueConverter converter, Class<?> javaType)
     {
         Object raw = requireValue(condition, "IN");
+        // Acepta texto "1,2,3" y valores ya tipados (Collection/array/escalar)
         return path
-            .in(converter.convertList(javaType, raw.toString()));
+            .in(converter.convertList(javaType, raw));
     }
 
     private Predicate buildBetween(CriteriaBuilder cb, Path<?> path, FilterCondition condition, IValueConverter converter, 
@@ -63,15 +66,15 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
         Object low  = requireValue(condition, "BETWEEN");
         Object high = requireValue2(condition, "BETWEEN");
         return cb.between(path.as(Comparable.class),
-                toComparable(converter.convert(javaType, low.toString())),
-                toComparable(converter.convert(javaType, high.toString())));
+                toComparable(converter.convertValue(javaType, low)),
+                toComparable(converter.convertValue(javaType, high)));
     }
 
     private Predicate buildComparison(CriteriaBuilder cb, Path<?> path, FilterOperator operator,
         FilterCondition condition, IValueConverter converter, Class<?> javaType)
     {
         Object raw = requireValue(condition, operator.name());
-        Object value = converter.convert(javaType, raw.toString());
+        Object value = converter.convertValue(javaType, raw);
 
         return switch (operator)
         {
@@ -89,14 +92,14 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
     {
         Object raw = requireValue(condition, "LIKE");
         return cb
-            .like(path.as(String.class), "%" + raw + "%");
+            .like(path.as(String.class), "%" + String.valueOf(raw) + "%");
     }
 
     private Predicate buildIlike(CriteriaBuilder cb, Path<?> path, FilterCondition condition)
     {
         Object raw = requireValue(condition, "ILIKE");
         return cb
-            .like(cb.lower(path.as(String.class)),"%" + raw.toString().toLowerCase() + "%");
+            .like(cb.lower(path.as(String.class)),"%" + String.valueOf(raw).toLowerCase(Locale.ROOT) + "%");
     }
 
     private Object requireValue(FilterCondition condition, String operatorName)

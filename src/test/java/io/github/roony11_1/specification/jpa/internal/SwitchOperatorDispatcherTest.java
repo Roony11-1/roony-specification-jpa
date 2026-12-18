@@ -153,6 +153,41 @@ class SwitchOperatorDispatcherTest
     }
 
     @Test
+    void inAcceptsTypedCollectionWithoutGoingThroughString()
+    {
+        when(path.in(any(java.util.Collection.class))).thenReturn(result);
+        when(path.getJavaType()).thenReturn((Class) Integer.class);
+
+        assertThat(build(new FilterCondition("id", FilterOperator.IN, java.util.List.of(1, 2, 3)))).isSameAs(result);
+
+        ArgumentCaptor<java.util.Collection> captor = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(path).in(captor.capture());
+        assertThat(captor.getValue()).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void eqAcceptsAlreadyTypedValue()
+    {
+        when(path.getJavaType()).thenReturn((Class) Integer.class);
+        when(cb.equal(any(Expression.class), any(Object.class))).thenReturn(result);
+
+        build(new FilterCondition("age", FilterOperator.EQ, 25));
+
+        verify(cb).equal(same(path), eq(25));
+    }
+
+    @Test
+    void betweenAcceptsAlreadyTypedValues()
+    {
+        when(cb.between(any(Expression.class), any(Comparable.class), any(Comparable.class))).thenReturn(result);
+        when(path.getJavaType()).thenReturn((Class) Integer.class);
+
+        build(new FilterCondition("price", FilterOperator.BETWEEN, 10, 20));
+
+        verify(cb).between(any(Expression.class), eq(10), eq(20));
+    }
+
+    @Test
     void inEmptyElementIsInvalidCollection()
     {
         assertThatThrownBy(() -> build(new FilterCondition("id", FilterOperator.IN, "1,,3")))
