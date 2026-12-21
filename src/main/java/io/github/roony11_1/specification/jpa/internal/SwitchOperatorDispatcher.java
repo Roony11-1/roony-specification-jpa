@@ -66,7 +66,7 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
         IValueConverter converter,
         Class<?> javaType)
     {
-        Object raw = requireValue(condition, "IN");
+        Object raw = condition.requiredValue();
 
         return path.in(converter.convertList(javaType, raw));
     }
@@ -80,12 +80,12 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
     {
         Object lower = converter.convertValue(
             javaType,
-            requireValue(condition, "BETWEEN")
+            condition.requiredValue()
         );
 
         Object upper = converter.convertValue(
             javaType,
-            requireValue2(condition, "BETWEEN")
+            condition.requiredSecondValue()
         );
 
         return comparableOperation(
@@ -105,7 +105,7 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
         IValueConverter converter,
         Class<?> javaType)
     {
-        Object raw = requireValue(condition, operator.name());
+        Object raw = condition.requiredValue();
         Object value = converter.convertValue(javaType, raw);
 
         return switch (operator)
@@ -133,7 +133,7 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
         Path<?> path,
         FilterCondition condition)
     {
-        Object raw = requireValue(condition, "LIKE");
+        Object raw = condition.requiredValue();
 
         return cb.like(
             path.as(String.class),
@@ -146,7 +146,7 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
         Path<?> path,
         FilterCondition condition)
     {
-        Object raw = requireValue(condition, "ILIKE");
+        Object raw = condition.requiredValue();
 
         return cb.like(
             cb.lower(path.as(String.class)),
@@ -201,35 +201,4 @@ public class SwitchOperatorDispatcher implements OperatorDispatcher
         Predicate apply(Expression<T> expression, T value);
     }
 
-    private Object requireValue(FilterCondition condition, String operatorName)
-    {
-        Object raw = condition.getValue();
-
-        if (raw == null)
-        {
-            throw new FilterException(
-                FilterErrorCode.MISSING_VALUE,
-                condition.getField(),
-                operatorName + " requires a value"
-            );
-        }
-
-        return raw;
-    }
-
-    private Object requireValue2(FilterCondition condition, String operatorName)
-    {
-        Object raw = condition.getValue2();
-
-        if (raw == null)
-        {
-            throw new FilterException(
-                FilterErrorCode.MISSING_VALUE,
-                condition.getField(),
-                operatorName + " requires a second value"
-            );
-        }
-
-        return raw;
-    }
 }

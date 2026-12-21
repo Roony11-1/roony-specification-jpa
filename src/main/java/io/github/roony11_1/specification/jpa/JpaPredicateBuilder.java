@@ -63,6 +63,9 @@ public final class JpaPredicateBuilder extends AbstractFilterBuilder<JpaPredicat
 
     public Predicate toPredicate(Root<?> root, CriteriaQuery<?> query, CriteriaBuilder cb, FilterExpression expression)
     {
+        if (filterableFields() != null && expression != null)
+            filterableFields().validateExpression(expression);
+
         return new PredicateWalk(root, cb, pathResolver, new SwitchOperatorDispatcher(), converter)
                 .walk(expression);
     }

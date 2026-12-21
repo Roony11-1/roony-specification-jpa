@@ -9,6 +9,8 @@ import io.github.roony11_1.specification.core.filter.FilterCondition;
 import io.github.roony11_1.specification.core.filter.FilterConditions;
 import io.github.roony11_1.specification.core.filter.FilterExpression;
 import io.github.roony11_1.specification.core.filter.FilterOperator;
+import io.github.roony11_1.specification.core.filter.Filterable;
+import io.github.roony11_1.specification.core.filter.FilterableFields;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
@@ -21,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -106,6 +109,27 @@ class JpaPredicateBuilderTest
     void nullIndividualConditionIsRejected()
     {
         assertThatNullPointerException().isThrownBy(() -> builder().withCondition(null));
+    }
+
+    static class Filtrable
+    {
+        @Filterable
+        String nombre;
+
+        String secreto;
+    }
+
+    @Test
+    void withFilterableRechazaCampoNoFiltrable()
+    {
+        var builderConAllowlist = builder()
+                .withFilterable(FilterableFields.of(Filtrable.class))
+                .withCondition(new FilterCondition("secreto", FilterOperator.EQ, "x"));
+
+        assertThatThrownBy(() -> builderConAllowlist.toPredicate(root, query, cb))
+                .isInstanceOf(io.github.roony11_1.specification.core.exceptions.FilterException.class)
+                .extracting(e -> ((io.github.roony11_1.specification.core.exceptions.FilterException) e).getCode())
+                .isEqualTo(io.github.roony11_1.specification.core.exceptions.FilterErrorCode.INVALID_FIELD);
     }
 
     @Test
