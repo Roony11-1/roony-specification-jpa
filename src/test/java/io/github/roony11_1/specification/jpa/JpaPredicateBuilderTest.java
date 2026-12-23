@@ -123,8 +123,8 @@ class JpaPredicateBuilderTest
     void withFilterableRechazaCampoNoFiltrable()
     {
         var builderConAllowlist = builder()
-                .withFilterable(FilterableFields.of(Filtrable.class))
-                .withCondition(new FilterCondition("secreto", FilterOperator.EQ, "x"));
+                .withFilterable(Filtrable.class)
+                .equalTo("secreto", "x");
 
         assertThatThrownBy(() -> builderConAllowlist.toPredicate(root, query, cb))
                 .isInstanceOf(io.github.roony11_1.specification.core.exceptions.FilterException.class)
