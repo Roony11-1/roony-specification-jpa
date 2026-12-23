@@ -20,18 +20,27 @@ public final class JpaPredicateBuilder extends AbstractFilterBuilder<JpaPredicat
     private final IValueConverter converter;
     private final PathResolver pathResolver;
 
-    private JpaPredicateBuilder(FilterConditions conditions, IValueConverter converter, PathResolver pathResolver)
+    private JpaPredicateBuilder(
+        FilterConditions conditions, Class<?> entityType,
+        IValueConverter converter, PathResolver pathResolver)
     {
-        super(conditions);
+        super(conditions, entityType);
         this.converter    = converter    != null ? converter    : new DefaultValueConverter();
         this.pathResolver = pathResolver != null ? pathResolver : PathResolver.defaultResolver();
     }
 
-    public JpaPredicateBuilder() { this(null, null, null); }
-    public JpaPredicateBuilder(FilterConditions conditions) { this(conditions, null, null); }
-    public JpaPredicateBuilder(List<FilterCondition> conditions) { this(new FilterConditions(conditions), null, null); }
-    public JpaPredicateBuilder(IValueConverter converter) { this(null, converter, null); }
-    public JpaPredicateBuilder(IValueConverter converter, PathResolver pathResolver) { this(null, converter, pathResolver); }
+    public JpaPredicateBuilder() { this(null, null, null, null); }
+    public JpaPredicateBuilder(FilterConditions conditions) { this(conditions, null, null, null); }
+    public JpaPredicateBuilder(List<FilterCondition> conditions) { this(new FilterConditions(conditions), null, null, null); }
+    public JpaPredicateBuilder(IValueConverter converter) { this(null, null, converter, null); }
+    public JpaPredicateBuilder(IValueConverter converter, PathResolver pathResolver) { this(null, null, converter, pathResolver); }
+
+    /** Builder con allowlist del modelo (por defecto {@link io.github.roony11_1.specification.core.filter.FilterPolicy#STRICT}). */
+    public JpaPredicateBuilder(Class<?> entityType) { this(null, entityType, null, null); }
+    public JpaPredicateBuilder(FilterConditions conditions, Class<?> entityType) { this(conditions, entityType, null, null); }
+    public JpaPredicateBuilder(List<FilterCondition> conditions, Class<?> entityType) { this(new FilterConditions(conditions), entityType, null, null); }
+    public JpaPredicateBuilder(Class<?> entityType, IValueConverter converter) { this(null, entityType, converter, null); }
+    public JpaPredicateBuilder(Class<?> entityType, IValueConverter converter, PathResolver pathResolver) { this(null, entityType, converter, pathResolver); }
 
     @Override
     protected JpaPredicateBuilder self()
@@ -63,8 +72,7 @@ public final class JpaPredicateBuilder extends AbstractFilterBuilder<JpaPredicat
 
     public Predicate toPredicate(Root<?> root, CriteriaQuery<?> query, CriteriaBuilder cb, FilterExpression expression)
     {
-        if (filterableFields() != null && expression != null)
-            filterableFields().validateExpression(expression);
+        validateExpression(expression);
 
         return new PredicateWalk(root, cb, pathResolver, new SwitchOperatorDispatcher(), converter)
                 .walk(expression);

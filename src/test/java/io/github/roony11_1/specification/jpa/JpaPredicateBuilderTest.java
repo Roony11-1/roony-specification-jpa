@@ -11,6 +11,8 @@ import io.github.roony11_1.specification.core.filter.FilterExpression;
 import io.github.roony11_1.specification.core.filter.FilterOperator;
 import io.github.roony11_1.specification.core.filter.Filterable;
 import io.github.roony11_1.specification.core.filter.FilterableFields;
+import io.github.roony11_1.specification.core.filter.FilterMode;
+import io.github.roony11_1.specification.core.filter.FilterPolicy;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Expression;
@@ -130,6 +132,52 @@ class JpaPredicateBuilderTest
                 .isInstanceOf(io.github.roony11_1.specification.core.exceptions.FilterException.class)
                 .extracting(e -> ((io.github.roony11_1.specification.core.exceptions.FilterException) e).getCode())
                 .isEqualTo(io.github.roony11_1.specification.core.exceptions.FilterErrorCode.INVALID_FIELD);
+    }
+
+    @Test
+    void constructorConClaseAplicaAllowlistStrictPorDefecto()
+    {
+        var builder = new JpaPredicateBuilder(Filtrable.class)
+                .equalTo("secreto", "x");
+
+        assertThatThrownBy(() -> builder.toPredicate(root, query, cb))
+                .isInstanceOf(io.github.roony11_1.specification.core.exceptions.FilterException.class)
+                .extracting(e -> ((io.github.roony11_1.specification.core.exceptions.FilterException) e).getCode())
+                .isEqualTo(io.github.roony11_1.specification.core.exceptions.FilterErrorCode.INVALID_FIELD);
+    }
+
+    @Test
+    void constructorConClaseYPoliticaOpenPermiteCampoSinAnotacion()
+    {
+        when(root.get("secreto")).thenReturn((Path) path);
+
+        Predicate p = new JpaPredicateBuilder(Filtrable.class)
+                .policy(FilterPolicy.OPEN)
+                .equalTo("secreto", "x")
+                .toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(andResult);
+        verify(cb).equal(path, "x");
+    }
+
+    @FilterMode(FilterPolicy.OPEN)
+    static class Abierta
+    {
+        @Filterable
+        String nombre;
+        String libre;
+    }
+
+    @Test
+    void filterModeOpenEnElModeloSeRespetaEnElConstructor()
+    {
+        when(root.get("libre")).thenReturn((Path) path);
+
+        Predicate p = new JpaPredicateBuilder(Abierta.class)
+                .equalTo("libre", "x")
+                .toPredicate(root, query, cb);
+
+        assertThat(p).isSameAs(andResult);
     }
 
     @Test
