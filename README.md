@@ -66,11 +66,11 @@ JPA / Hibernate
 <dependency>
     <groupId>io.github.roony11-1</groupId>
     <artifactId>roony-specification-jpa</artifactId>
-    <version>2.3.0</version>
+    <version>2.4.0</version>
 </dependency>
 ```
 
-Requiere **Java 21**. Esta versión requiere `roony-specification-core` **2.2.0**.
+Requiere **Java 21**. Esta versión requiere `roony-specification-core` **2.3.0**.
 
 El módulo requiere una implementación de Jakarta Persistence proporcionada por la aplicación que lo utilice (Hibernate, EclipseLink, etc.).
 
@@ -78,15 +78,15 @@ El módulo requiere una implementación de Jakarta Persistence proporcionada por
 
 | Componente | Versión |
 | --- | --- |
-| `roony-specification-jpa` | **2.3.0** |
-| `roony-specification-core` | **2.2.0** |
+| `roony-specification-jpa` | **2.4.0** |
+| `roony-specification-core` | **2.3.0** |
 | Jakarta Persistence API | **3.2.0** |
 | Java | **21** |
 | Spring Boot | **4.x** (compatible; este módulo **no** declara dependencias Spring) |
 
 `jakarta.persistence-api` **3.2.0** corresponde a **Jakarta EE 11**, que es la base de **Spring Boot 4**. En una aplicación Spring Boot 4 **no** hace falta fijar la versión: el BOM la gestiona. Si este módulo se usa fuera de Spring Boot, declara `jakarta.persistence-api` **3.2.0** explícitamente.
 
-> Si `2.3.0` todavía no está publicada en Maven Central, puede instalarse localmente desde el repositorio:
+> Si `2.4.0` todavía no está publicada en Maven Central, puede instalarse localmente desde el repositorio:
 >
 > ```powershell
 > git clone https://github.com/Roony11-1/roony-specification-jpa.git
@@ -94,7 +94,7 @@ El módulo requiere una implementación de Jakarta Persistence proporcionada por
 > mvn clean install "-Dgpg.skip=true"
 > ```
 >
-> (requiere tener `roony-specification-core` **2.2.0** instalado primero, p. ej. `mvn clean install "-Dgpg.skip=true"` en `roony-specification-core`, o añadirlo explícitamente con `<version>2.2.0</version>`).
+> (requiere tener `roony-specification-core` **2.3.0** instalado primero, p. ej. `mvn clean install "-Dgpg.skip=true"` en `roony-specification-core`, o añadirlo explícitamente con `<version>2.3.0</version>`).
 
 ## Uso
 
@@ -187,8 +187,9 @@ JpaPredicateBuilder iLike(String field, Object value);
 ```
 
 - Todos son **fluent** (`return this`).
-- `withFilterable(Class<?>)` y `withFilterable(Class<?>, FilterableModel)` se heredan de `AbstractFilterBuilder` (core 2.2.0) y son la misma firma en todos los adaptadores; `withFilterable(null)` solo como `(FilterableFields) null` limpia la allowlist.
+- `withFilterable(Class<?>)` y `withFilterable(Class<?>, FilterableModel)` se heredan de `AbstractFilterBuilder` (core 2.3.0) y son la misma firma en todos los adaptadores; `withFilterable(null)` solo como `(FilterableFields) null` limpia la allowlist.
 - La capa de alto nivel agrega condiciones directamente al builder sin construir `FilterCondition` a mano; `withCondition(...)` sigue disponible.
+- Condicionales de alto nivel: `withWhen(valor, (b, valor) -> ...)` (omite `null` y `String` en blanco), `withWhen(valor, predicado, (b, valor) -> ...)`, `withWhen(boolean, b -> ...)` y las variantes clásicas con `FilterCondition`.
 - `withCondition(null)` → `NullPointerException` (core rechaza condiciones nulas).
 - `withConditions` añade todos los elementos al final; `null` como lista no hace nada; elementos `null` rechazados; `withConditions` **no** reemplaza lo acumulado.
 - `withExpression(expr)` fija una expresión adicional; `withExpression(null)` la limpia. No sustituye `FilterConditions`; se **combinan con AND** (ver tabla siguiente).
@@ -769,11 +770,11 @@ Este módulo **no** contiene lógica específica de Spring, HTTP ni query parame
 ## Dependencias
 
 ```text
-roony-specification-core   (requerido; 2.2.0)
+roony-specification-core   (requerido; 2.3.0)
 jakarta.persistence-api    (3.2.0; proporcionado por la app; runtime: Hibernate, EclipseLink, etc.)
 ```
 
-- `roony-specification-core` 2.2.0 (paquetes `core.filter`, `core.exceptions`, `core.converter`).
+- `roony-specification-core` 2.3.0 (paquetes `core.filter`, `core.exceptions`, `core.converter`).
 - `jakarta.persistence-api` **3.2.0** (`jakarta-persistence.version`; Jakarta EE 11; Spring Boot 4 lo gestiona).
 - **No** requiere Spring, Spring Data, Jakarta EE web, ni servidor HTTP.
 - Sin nueva dependencia; Java 21.
@@ -795,14 +796,14 @@ El proyecto sigue versionado semántico.
 La versión actual es:
 
 ```text
-2.3.0
+2.4.0
 ```
 
-### Novedades 2.3.0
+### Novedades 2.4.0
 
-- Capa fluida de alto nivel en `AbstractFilterBuilder` (core 2.2.0): `equalTo`, `notEqualTo`, `greaterThan`, `greaterThanOrEqualTo`, `lessThan`, `lessThanOrEqualTo`, `between`, `in`, `isNull`, `isNotNull`, `like`, `iLike` y variantes `withWhen` con `BiConsumer`/`Consumer`; `withCondition`/`withConditions` se mantienen.
+- Capa fluida de alto nivel en `AbstractFilterBuilder` (core 2.3.0): `equalTo`, `notEqualTo`, `greaterThan`, `greaterThanOrEqualTo`, `lessThan`, `lessThanOrEqualTo`, `between`, `in`, `isNull`, `isNotNull`, `like`, `iLike` y variantes `withWhen` con `BiConsumer`/`Consumer` (incluido el overload compacto `withWhen(valor, (b, valor) -> ...)`); `withCondition`/`withConditions` se mantienen.
 - Allowlist unificada: `withFilterable(FilterableFields)`, `withFilterable(Class<?>)` y `withFilterable(Class<?>, FilterableModel)` se heredan del builder abstracto de core.
-- Dependencias: core **2.2.0**.
+- Dependencias: core **2.3.0**.
 
 ## Migración 1.0.0 → 2.0.0
 
