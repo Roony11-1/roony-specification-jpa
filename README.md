@@ -66,11 +66,11 @@ JPA / Hibernate
 <dependency>
     <groupId>io.github.roony11-1</groupId>
     <artifactId>roony-specification-jpa</artifactId>
-    <version>2.4.0</version>
+    <version>2.5.0</version>
 </dependency>
 ```
 
-Requiere **Java 21**. Esta versión requiere `roony-specification-core` **2.3.0**.
+Requiere **Java 21**. Esta versión requiere `roony-specification-core` **2.4.0**.
 
 El módulo requiere una implementación de Jakarta Persistence proporcionada por la aplicación que lo utilice (Hibernate, EclipseLink, etc.).
 
@@ -78,15 +78,15 @@ El módulo requiere una implementación de Jakarta Persistence proporcionada por
 
 | Componente | Versión |
 | --- | --- |
-| `roony-specification-jpa` | **2.4.0** |
-| `roony-specification-core` | **2.3.0** |
+| `roony-specification-jpa` | **2.5.0** |
+| `roony-specification-core` | **2.4.0** |
 | Jakarta Persistence API | **3.2.0** |
 | Java | **21** |
 | Spring Boot | **4.x** (compatible; este módulo **no** declara dependencias Spring) |
 
 `jakarta.persistence-api` **3.2.0** corresponde a **Jakarta EE 11**, que es la base de **Spring Boot 4**. En una aplicación Spring Boot 4 **no** hace falta fijar la versión: el BOM la gestiona. Si este módulo se usa fuera de Spring Boot, declara `jakarta.persistence-api` **3.2.0** explícitamente.
 
-> Si `2.4.0` todavía no está publicada en Maven Central, puede instalarse localmente desde el repositorio:
+> Si `2.5.0` todavía no está publicada en Maven Central, puede instalarse localmente desde el repositorio:
 >
 > ```powershell
 > git clone https://github.com/Roony11-1/roony-specification-jpa.git
@@ -94,7 +94,7 @@ El módulo requiere una implementación de Jakarta Persistence proporcionada por
 > mvn clean install "-Dgpg.skip=true"
 > ```
 >
-> (requiere tener `roony-specification-core` **2.3.0** instalado primero, p. ej. `mvn clean install "-Dgpg.skip=true"` en `roony-specification-core`, o añadirlo explícitamente con `<version>2.3.0</version>`).
+> (requiere tener `roony-specification-core` **2.4.0** instalado primero, p. ej. `mvn clean install "-Dgpg.skip=true"` en `roony-specification-core`, o añadirlo explícitamente con `<version>2.4.0</version>`).
 
 ## Uso
 
@@ -158,6 +158,10 @@ Clase `io.github.roony11_1.specification.jpa.JpaPredicateBuilder`. **Final**; ac
 | `JpaPredicateBuilder(List<FilterCondition> conditions)` | `null` se interpreta como condiciones vacías (core 2.0.0 `FilterConditions(List)` tolera `null`); los **elementos** `null` se rechazan (`NullPointerException`). |
 | `JpaPredicateBuilder(IValueConverter converter)` | Conversor custom. `null` → `DefaultValueConverter`. |
 | `JpaPredicateBuilder(IValueConverter converter, PathResolver pathResolver)` | Ambos custom. `null` → defaults. |
+| `JpaPredicateBuilder(Class<?> entityType)` | Activa la allowlist del modelo (política `@FilterMode` o `STRICT` por defecto). |
+| `JpaPredicateBuilder(FilterConditions conditions, Class<?> entityType)` | Condiciones iniciales + allowlist del modelo. |
+| `JpaPredicateBuilder(List<FilterCondition> conditions, Class<?> entityType)` | Lista inicial + allowlist del modelo. |
+| `JpaPredicateBuilder(Class<?> entityType, IValueConverter converter)` / `JpaPredicateBuilder(Class<?> entityType, IValueConverter converter, PathResolver pathResolver)` | Allowlist del modelo + converter/resolver custom. |
 
 > **Nota:** `new JpaPredicateBuilder(null)` es ambiguo entre `FilterConditions`, `List<FilterCondition>` e `IValueConverter`. Castea el argumento (`(FilterConditions) null`, `(List<FilterCondition>) null`, `(IValueConverter) null`) o usa el constructor sin args.
 
@@ -168,8 +172,9 @@ JpaPredicateBuilder withCondition(FilterCondition condition);
 JpaPredicateBuilder withConditions(List<FilterCondition> conditions);
 JpaPredicateBuilder withExpression(FilterExpression expression);
 JpaPredicateBuilder withFilterable(FilterableFields fields);
-JpaPredicateBuilder withFilterable(Class<?> entityType);
-JpaPredicateBuilder withFilterable(Class<?> entityType, FilterableModel model);
+JpaPredicateBuilder policy(FilterPolicy policy); // override puntual de la política
+@Deprecated(forRemoval = true) JpaPredicateBuilder withFilterable(Class<?> entityType); // usar constructor
+@Deprecated(forRemoval = true) JpaPredicateBuilder withFilterable(Class<?> entityType, FilterableModel model); // usar constructor
 // Capa de alto nivel (delegan en FilterCondition.where(...)):
 JpaPredicateBuilder equalTo(String field, Object value);
 JpaPredicateBuilder notEqualTo(String field, Object value);
@@ -187,7 +192,8 @@ JpaPredicateBuilder iLike(String field, Object value);
 ```
 
 - Todos son **fluent** (`return this`).
-- `withFilterable(Class<?>)` y `withFilterable(Class<?>, FilterableModel)` se heredan de `AbstractFilterBuilder` (core 2.3.0) y son la misma firma en todos los adaptadores; `withFilterable(null)` solo como `(FilterableFields) null` limpia la allowlist.
+- La clase de entidad se pasa **directa al constructor** (`new JpaPredicateBuilder(Producto.class)`), lo que activa la allowlist automáticamente; `policy(FilterPolicy)` es el override puntual (precedencia: override del builder > `@FilterMode` del modelo > default `STRICT`).
+- `withFilterable(Class<?>)` y `withFilterable(Class<?>, FilterableModel)` se heredan de `AbstractFilterBuilder` (core 2.4.0), están **deprecados** (`@Deprecated(forRemoval = true)`) y siguen funcionando igual durante la 2.x; `withFilterable(null)` solo como `(FilterableFields) null` limpia la allowlist.
 - La capa de alto nivel agrega condiciones directamente al builder sin construir `FilterCondition` a mano; `withCondition(...)` sigue disponible.
 - Condicionales de alto nivel: `withWhen(valor, (b, valor) -> ...)` (omite `null` y `String` en blanco), `withWhen(valor, predicado, (b, valor) -> ...)`, `withWhen(boolean, b -> ...)` y las variantes clásicas con `FilterCondition`.
 - `withCondition(null)` → `NullPointerException` (core rechaza condiciones nulas).
@@ -531,7 +537,21 @@ new FilterCondition("brand.address.city", FilterOperator.LIKE, "Madrid");
 
 ## Campos filtrables (allowlist)
 
-La allowlist de campos filtrables vive en **`roony-specification-core`** (`io.github.roony11_1.specification.core.filter`), no en este adaptador. Es **opt-in**, **aditiva, sin breaking**, sin Spring ni nueva dependencia. **Default-deny / fail-closed:** si el modelo no declara nada (ni anotación ni clase de config), **no es filtrable**. Este módulo **no aplica la allowlist automáticamente**: `JpaPredicateBuilder` construye `Predicate`s para los campos que recibe (un campo inexistente produce `INVALID_FIELD`, pero un campo existente siempre se evalúa). Se aplica en **core al construir** las condiciones, como **defensa en profundidad**. **No es control de acceso BD.**
+La allowlist de campos filtrables vive en **`roony-specification-core`** (`io.github.roony11_1.specification.core.filter`), no en este adaptador. Es **opt-in** al pasar la clase de entidad al builder o una `FilterableFields` explícita; sin Spring ni nueva dependencia. **Default-deny / fail-closed (`STRICT`):** si el modelo no declara nada (ni anotación ni clase de config), **no es filtrable**; la política **`OPEN`** (opcional) permite todos los campos legibles salvo `@NotFilterable`. Al construir con `new JpaPredicateBuilder(Producto.class)` / `new JpaPredicateBuilder(conditions, Producto.class)`, `toPredicate(...)` valida la expresión efectiva contra la allowlist resuelta (`policy(...)` > `@FilterMode` > `STRICT`) antes de traducir a Criteria. Si no se pasa clase ni `withFilterable`, el builder no aplica allowlist (construye `Predicate` para campos existentes). **No es control de acceso BD.**
+
+### `@FilterMode` y `@NotFilterable`
+
+```java
+@FilterMode(FilterPolicy.OPEN)   // por defecto STRICT en AbstractFilterBuilder
+public class Producto
+{
+    String libre;                // filtrable en OPEN
+    @NotFilterable String secreto;          // SIEMPRE rechazado (INVALID_FIELD)
+    @Filterable @NotFilterable String ambos; // @NotFilterable gana SIEMPRE
+}
+```
+
+`@NotFilterable` (`FIELD`/`METHOD`/`RECORD_COMPONENT`) gana en ambas políticas, incluso si el mismo miembro también lleva `@Filterable`; no se abre el campo ni su ruta nested. `policy(FilterPolicy)` en el builder es el override puntual y gana sobre `@FilterMode` del modelo y sobre el default `STRICT`.
 
 ### `@Filterable` (fuente primaria)
 
@@ -770,11 +790,11 @@ Este módulo **no** contiene lógica específica de Spring, HTTP ni query parame
 ## Dependencias
 
 ```text
-roony-specification-core   (requerido; 2.3.0)
+roony-specification-core   (requerido; 2.4.0)
 jakarta.persistence-api    (3.2.0; proporcionado por la app; runtime: Hibernate, EclipseLink, etc.)
 ```
 
-- `roony-specification-core` 2.3.0 (paquetes `core.filter`, `core.exceptions`, `core.converter`).
+- `roony-specification-core` 2.4.0 (paquetes `core.filter`, `core.exceptions`, `core.converter`).
 - `jakarta.persistence-api` **3.2.0** (`jakarta-persistence.version`; Jakarta EE 11; Spring Boot 4 lo gestiona).
 - **No** requiere Spring, Spring Data, Jakarta EE web, ni servidor HTTP.
 - Sin nueva dependencia; Java 21.
@@ -796,8 +816,15 @@ El proyecto sigue versionado semántico.
 La versión actual es:
 
 ```text
-2.4.0
+2.5.0
 ```
+
+### Novedades 2.5.0
+
+- Constructores de `JpaPredicateBuilder` con la **clase de entidad directa** (`JpaPredicateBuilder(Producto.class)`, `(conditions, Producto.class)`, `(conditions, Producto.class, converter, resolver)`): activan la allowlist automáticamente.
+- `policy(FilterPolicy)` (override puntual) y respeto de `@FilterMode` / `@NotFilterable` de core 2.4.0 (`STRICT` por defecto, `OPEN` opcional).
+- `withFilterable(Class<?>)` y `withFilterable(Class<?>, FilterableModel)` quedan `@Deprecated(forRemoval = true)`; siguen funcionando igual durante la 2.x.
+- Dependencias: core **2.4.0**.
 
 ### Novedades 2.4.0
 
